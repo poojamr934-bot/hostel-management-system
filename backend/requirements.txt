@@ -1,0 +1,28 @@
+# Django core
+Django==4.2.11
+djangorestframework==3.14.0
+djangorestframework-simplejwt==5.3.1
+django-cors-headers==4.3.1
+django-filter==23.5
+python-decouple==3.8
+ 
+# Database
+psycopg2-binary==2.9.9
+ 
+# Celery + scheduling
+celery==5.3.6
+django-celery-beat==2.6.0
+redis==5.0.1
+ 
+# Reports
+openpyxl==3.1.2
+reportlab==4.1.0
+ 
+# Utilities
+Pillow==10.2.0
+django-extensions==3.2.3
+ 
+# Dev / testing
+pytest-django==4.8.0
+factory-boy==3.3.0
+ 
