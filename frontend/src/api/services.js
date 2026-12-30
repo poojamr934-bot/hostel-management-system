@@ -4,12 +4,16 @@ import api from './axios'
 export const authApi = {
   login:  (credentials) => api.post('/auth/login/', credentials),
   logout: (refresh)     => api.post('/auth/logout/', { refresh }),
+  signup: (data)        => api.post('/auth/signup/', data),
 }
 
 // Dashboard
 export const dashboardApi = {
   warden:  () => api.get('/dashboard/warden/'),
   student: () => api.get('/dashboard/student/'),
+  login:  (credentials) => api.post('/auth/login/', credentials),
+  logout: (refresh)     => api.post('/auth/logout/', { refresh }),
+  signup: (data)        => api.post('/auth/signup/', data),
 }
 
 // Students
@@ -25,12 +29,15 @@ export const studentApi = {
 
 // Leaves
 export const leaveApi = {
-  list:                (params)   => api.get('/leaves/', { params }),
-  get:                 (id)       => api.get(`/leaves/${id}/`),
-  submit:              (data)     => api.post('/leaves/', data),
-  action:              (id, data) => api.post(`/leaves/${id}/action/`, data),
-  earlyReturn:         (id, data) => api.post(`/leaves/${id}/return/`, data),
-  requestEarlyReturn:  (id)       => api.post(`/leaves/${id}/request-return/`),
+  list:               (params)   => api.get('/leaves/', { params }),
+  get:                (id)       => api.get(`/leaves/${id}/`),
+  submit:             (data)     => api.post('/leaves/', data),
+  action:             (id, data) => api.post(`/leaves/${id}/action/`, data),
+  earlyReturn:        (id, data) => api.post(`/leaves/${id}/return/`, data),
+  requestEarlyReturn: (id)       => api.post(`/leaves/${id}/request-return/`),
+  delete:             (id)       => api.delete(`/leaves/${id}/`),
+  reportOverstay:     (id, data) => api.post(`/leaves/${id}/overstay/`, data),
+  overstayList:       ()         => api.get('/leaves/overstays/'),
 }
 
 // Meals
@@ -75,4 +82,15 @@ export function downloadBlob(response, filename) {
   link.click()
   link.remove()
   window.URL.revokeObjectURL(url)
+}
+
+export const wardenApi = {
+  list:   ()         => api.get('/wardens/'),
+  create: (data)     => api.post('/wardens/', data),
+  delete: (id)       => api.delete(`/wardens/${id}/`),
+}
+
+export const registrationApi = {
+  list:   ()         => api.get('/registrations/'),
+  action: (id, data) => api.post(`/registrations/${id}/action/`, data),
 }

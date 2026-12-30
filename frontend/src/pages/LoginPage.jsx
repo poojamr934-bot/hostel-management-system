@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link ,useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 export default function LoginPage() {
@@ -34,7 +34,7 @@ export default function LoginPage() {
                 d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold text-gray-900">Hostel Management</h1>
+          <h1 className="text-2xl font-bold text-gray-900">Hostel Management System</h1>
           <p className="text-gray-500 text-sm mt-1">Sign in to continue</p>
         </div>
 
@@ -81,6 +81,12 @@ export default function LoginPage() {
             {loading ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
+         <p className="text-center text-sm text-gray-500 mt-5">
+          New student?{' '}
+          <Link to="/signup" className="text-blue-600 font-medium hover:underline">
+            Register here
+          </Link>
+        </p>
 
         <div className="mt-6 p-4 bg-gray-50 rounded-lg text-xs text-gray-500 space-y-1">
           <p className="font-medium text-gray-600">Test Credentials:</p>

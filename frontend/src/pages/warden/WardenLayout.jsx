@@ -1,12 +1,16 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 
+
 const navItems = [
-  { to: '/warden',              label: 'Dashboard',      icon: '🏠', end: true },
-  { to: '/warden/students',     label: 'Students',       icon: '🎓' },
-  { to: '/warden/leaves',       label: 'Leave Requests', icon: '📝' },
-  { to: '/warden/menu',         label: 'Meal Menu',      icon: '🍽️' },
-  { to: '/warden/announcements',label: 'Announcements',  icon: '📢' },
+  { to: '/warden',               label: 'Dashboard',      icon: '🏠', end: true },
+  { to: '/warden/students',      label: 'Students',       icon: '🎓' },
+  { to: '/warden/leaves',        label: 'Leave Requests', icon: '📝' },
+  { to: '/warden/menu',          label: 'Meal Menu',      icon: '🍽️' },
+  { to: '/warden/announcements', label: 'Announcements',  icon: '📢' },
+  { to: '/warden/reports',       label: 'Reports',        icon: '📊' },
+  { to: '/warden/wardens',       label: 'Manage Wardens', icon: '👩‍💼' },
+    { to: '/warden/registrations', label: 'Registrations', icon: '🆕' },
 ]
 
 export default function WardenLayout() {

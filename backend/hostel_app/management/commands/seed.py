@@ -39,8 +39,8 @@ class Command(BaseCommand):
         warden, _ = User.objects.get_or_create(
             username="warden1",
             defaults={
-                "first_name": "Rajesh",
-                "last_name": "Kumar",
+                "first_name": "Priya",
+                "last_name": "Sharma",
                 "email": "warden@hostel.edu",
                 "role": "warden",
                 "phone": "9876543210",
@@ -52,17 +52,18 @@ class Command(BaseCommand):
 
         # ── Students ───────────────────────────────────────────────────────
         student_data = [
-            ("STU001", "Aarav",  "Sharma", "A-101", "B.Tech CSE", 1),
-            ("STU002", "Priya",  "Patel",  "A-102", "B.Tech ECE", 2),
-            ("STU003", "Rohan",  "Singh",  "B-201", "B.Tech ME",  3),
-            ("STU004", "Ananya", "Mehta",  "B-202", "B.Sc Math",  1),
-            ("STU005", "Vikram", "Reddy",  "C-301", "B.Tech CSE", 4),
-            ("STU006", "Sneha",  "Iyer",   "C-302", "B.Sc Phys",  2),
-            ("STU007", "Karan",  "Joshi",  "D-401", "B.Tech IT",  3),
-            ("STU008", "Meera",  "Nair",   "D-402", "B.Tech ECE", 4),
-            ("STU009", "Arjun",  "Verma",  "E-501", "M.Tech CSE", 1),
-            ("STU010", "Divya",  "Gupta",  "E-502", "M.Tech ME",  2),
+            ("STU001", "Pooja",    "Reddy",   "A-101", "B.Tech CSE", 1),
+            ("STU002", "Priya",    "Patel",   "A-102", "B.Tech ECE", 2),
+            ("STU003", "Ananya",   "Singh",   "B-201", "B.Tech ME",  3),
+            ("STU004", "Sneha",    "Mehta",   "B-202", "B.Sc Math",  1),
+            ("STU005", "Divya",    "Iyer",    "C-301", "B.Tech CSE", 4),
+            ("STU006", "Meera",    "Nair",    "C-302", "B.Sc Phys",  2),
+            ("STU007", "Kavya",    "Joshi",   "D-401", "B.Tech IT",  3),
+            ("STU008", "Lakshmi",  "Verma",   "D-402", "B.Tech ECE", 4),
+            ("STU009", "Rashmi",   "Gupta",   "E-501", "M.Tech CSE", 1),
+            ("STU010", "Shalini",  "Kumar",   "E-502", "M.Tech ME",  2),
         ]
+            
 
         students = []
         for roll, first, last, room, course, year in student_data:

@@ -9,7 +9,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .models import (
     Announcement, LeaveRequest, MealAttendance,
-    MealMenu, Student,
+    MealMenu, Student,User,
 )
 from .permissions import IsStudent, IsWarden, IsWardenOrReadOnly
 from .serializers import (
@@ -17,8 +17,10 @@ from .serializers import (
     EarlyReturnSerializer, LeaveApprovalSerializer,
     LeaveRequestCreateSerializer, LeaveRequestSerializer,
     MealAttendanceSerializer, MealMarkSerializer,
-    MealMenuSerializer, StudentCreateSerializer,
-    StudentSerializer, StudentUpdateSerializer,
+    MealMenuSerializer, OverstayReportSerializer,
+    StudentCreateSerializer, StudentSerializer,
+    StudentUpdateSerializer, WardenCreateSerializer,
+    WardenSerializer,StudentSignupSerializer,
 )
 
 TIFFIN_DEADLINE = (7, 30)
@@ -146,17 +148,56 @@ class LeaveListCreateView(generics.ListCreateAPIView):
         return [IsStudent()] if self.request.method == "POST" else [IsAuthenticated()]
 
 
-class LeaveDetailView(generics.RetrieveAPIView):
-    """GET /api/leaves/<id>/"""
+class LeaveDetailView(generics.RetrieveDestroyAPIView):
+    """
+    GET    /api/leaves/<id>/  — Retrieve a single leave request.
+    DELETE /api/leaves/<id>/  — Student deletes their own PENDING leave.
+    """
     serializer_class   = LeaveRequestSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        """Scope access by role."""
         user = self.request.user
         if user.role == "warden":
             return LeaveRequest.objects.filter(is_deleted=False)
         return LeaveRequest.objects.filter(
-            student=user.student_profile, is_deleted=False)
+            student=user.student_profile, is_deleted=False
+        )
+
+    def destroy(self, request, *args, **kwargs):
+        """
+        Student can only delete their OWN leave
+        if status is still PENDING and warden has not seen it yet.
+        """
+        leave = self.get_object()
+
+        # Only students can delete
+        if request.user.role != "student":
+            return Response(
+                {"detail": "Only students can delete leave requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        # Only pending leaves can be deleted
+        if leave.status != LeaveRequest.Status.PENDING:
+            return Response(
+                {"detail": f"Cannot delete a leave that is already {leave.status}. Only pending leaves can be deleted."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Must be their own leave
+        if leave.student != request.user.student_profile:
+            return Response(
+                {"detail": "You can only delete your own leave requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        leave.soft_delete()
+        return Response(
+            {"detail": "Leave request deleted successfully."},
+            status=status.HTTP_200_OK
+        )
 
 
 class LeaveApprovalView(APIView):
@@ -361,7 +402,7 @@ class WardenDashboardView(APIView):
         today = timezone.localdate()
         return Response({
             "students": {
-                "total":    Student.objects.filter(is_deleted=False).count(),
+                "total":    Student.objects.filter(is_deleted=False).exclude(status="pending").count(),
                 "active":   Student.objects.filter(status="active",   is_deleted=False).count(),
                 "on_leave": Student.objects.filter(status="on_leave", is_deleted=False).count(),
                 "exited":   Student.objects.filter(status="exited",   is_deleted=False).count(),
@@ -381,6 +422,9 @@ class WardenDashboardView(APIView):
                     status="overstayed", is_deleted=False).count(),
             },
             "date": today,
+            "pending_registrations": Student.objects.filter(
+                 status="pending", is_deleted=False
+             ).count(),
         })
 
 
@@ -516,3 +560,241 @@ class MealCancelView(APIView):
                 {"detail": f"No {meal_type} attendance found for today."},
                 status=status.HTTP_404_NOT_FOUND
             )
+
+
+class WardenListCreateView(generics.ListCreateAPIView):
+    """
+    GET  /api/wardens/  — List all wardens.
+    POST /api/wardens/  — Create a new warden account.
+    Only accessible by existing wardens.
+    """
+    permission_classes = [IsWarden]
+
+    def get_queryset(self):
+        """Return all non-deleted warden users."""
+        return User.objects.filter(
+            role="warden",
+            is_deleted=False
+        )
+
+    def get_serializer_class(self):
+        """Use create serializer for POST."""
+        if self.request.method == "POST":
+            return WardenCreateSerializer
+        return WardenSerializer
+
+    def create(self, request, *args, **kwargs):
+        """Create new warden account."""
+        serializer = WardenCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        warden = serializer.save()
+        return Response(
+            WardenSerializer(warden).data,
+            status=status.HTTP_201_CREATED
+        )
+
+
+class WardenDetailView(generics.RetrieveDestroyAPIView):
+    """
+    GET    /api/wardens/<id>/  — View warden details.
+    DELETE /api/wardens/<id>/  — Soft delete a warden account.
+    A warden cannot delete their own account.
+    """
+    permission_classes = [IsWarden]
+    serializer_class   = WardenSerializer
+
+    def get_queryset(self):
+        """Return all non-deleted wardens."""
+        return User.objects.filter(role="warden", is_deleted=False)
+
+    def destroy(self, request, *args, **kwargs):
+        """Soft delete the warden — cannot delete yourself."""
+        warden = self.get_object()
+        if warden.id == request.user.id:
+            return Response(
+                {"detail": "You cannot delete your own account."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        warden.is_active = False
+        warden.soft_delete()
+        return Response(
+            {"detail": f"Warden {warden.get_full_name()} removed successfully."},
+            status=status.HTTP_200_OK
+        )
+    
+class StudentOverstayReportView(APIView):
+    """
+    POST /api/leaves/<id>/overstay/
+
+    Student reports they are overstaying their approved leave.
+    They provide the number of extra days needed and a reason.
+    Warden sees this in the dashboard overstay list.
+    """
+    permission_classes = [IsStudent]
+
+    def post(self, request, pk):
+        """Record student overstay report."""
+        try:
+            leave = LeaveRequest.objects.get(
+                pk=pk,
+                student=request.user.student_profile,
+                is_deleted=False,
+            )
+        except LeaveRequest.DoesNotExist:
+            return Response(
+                {"detail": "Leave not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        # Only approved leaves can have overstay reported
+        if leave.status != LeaveRequest.Status.APPROVED:
+            return Response(
+                {"detail": "You can only report overstay for an approved leave."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Cannot report overstay twice
+        if leave.overstay_reported:
+            return Response(
+                {"detail": "You have already reported an overstay for this leave."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = OverstayReportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        extra_days = serializer.validated_data["extra_days"]
+        reason     = serializer.validated_data["reason"]
+
+        # Calculate new expected return date
+        from datetime import timedelta
+        new_return_date = leave.end_date + timedelta(days=extra_days)
+
+        # Update leave record
+        leave.overstay_reported      = True
+        leave.overstay_extra_days    = extra_days
+        leave.overstay_reason        = reason
+        leave.overstay_reported_at   = timezone.now()
+        leave.overstay_new_return_date = new_return_date
+        leave.status                 = LeaveRequest.Status.OVERSTAYED
+        leave.save(update_fields=[
+            "overstay_reported",
+            "overstay_extra_days",
+            "overstay_reason",
+            "overstay_reported_at",
+            "overstay_new_return_date",
+            "status",
+            "updated_at",
+        ])
+
+        return Response({
+            "detail": (
+                f"Overstay reported successfully. "
+                f"Your new expected return date is {new_return_date}. "
+                f"The warden has been notified."
+            ),
+            "new_return_date": str(new_return_date),
+            "extra_days": extra_days,
+        }, status=status.HTTP_200_OK)
+
+
+class OverstayListView(APIView):
+    """
+    GET /api/leaves/overstays/
+
+    Warden sees list of all students who have reported overstay
+    with their names, original end date, extra days and reason.
+    """
+    permission_classes = [IsWarden]
+
+    def get(self, request):
+        """Return all reported overstays."""
+        overstays = LeaveRequest.objects.select_related(
+            "student__user"
+        ).filter(
+            overstay_reported=True,
+            is_deleted=False,
+        ).order_by("-overstay_reported_at")
+
+        data = []
+        for leave in overstays:
+            data.append({
+                "leave_id":            leave.id,
+                "student_name":        leave.student.user.get_full_name(),
+                "student_roll":        leave.student.roll_number,
+                "room_number":         leave.student.room_number,
+                "original_end_date":   str(leave.end_date),
+                "extra_days":          leave.overstay_extra_days,
+                "overstay_reason":     leave.overstay_reason,
+                "new_return_date":     str(leave.overstay_new_return_date),
+                "reported_at":         leave.overstay_reported_at.strftime(
+                                          "%d %b %Y at %I:%M %p"
+                                       ),
+                "destination":         leave.destination,
+            })
+
+        return Response(data, status=status.HTTP_200_OK)
+
+class StudentSignupView(APIView):
+    """POST /api/auth/signup/ - public student registration (needs warden approval)."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if not User.objects.filter(role="warden", is_deleted=False).exists():
+            return Response({"detail": "The hostel is not set up yet."},
+                            status=status.HTTP_403_FORBIDDEN)
+        serializer = StudentSignupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(
+            {"detail": "Registration submitted. You can log in once the warden approves it."},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PendingRegistrationListView(APIView):
+    """GET /api/registrations/ - warden sees students awaiting approval."""
+    permission_classes = [IsWarden]
+
+    def get(self, request):
+        pending = Student.objects.select_related("user").filter(
+            status=Student.Status.PENDING, is_deleted=False
+        ).order_by("created_at")
+        return Response(StudentSerializer(pending, many=True).data)
+
+
+class RegistrationActionView(APIView):
+    """POST /api/registrations/<id>/action/ - body: {"action": "approve" | "reject"}."""
+    permission_classes = [IsWarden]
+
+    def post(self, request, pk):
+        try:
+            student = Student.objects.select_related("user").get(
+                pk=pk, status=Student.Status.PENDING, is_deleted=False
+            )
+        except Student.DoesNotExist:
+            return Response({"detail": "Registration not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+
+        user   = student.user
+        action = request.data.get("action")
+
+        if action == "approve":
+            student.status = Student.Status.ACTIVE
+            student.save(update_fields=["status", "updated_at"])
+            user.is_active = True
+            user.save(update_fields=["is_active", "updated_at"])
+            return Response({"detail": f"{user.get_full_name()} approved."})
+
+        if action == "reject":
+            suffix = f"~rej{student.pk}"
+            student.roll_number = f"{student.roll_number[:18]}{suffix}"
+            student.is_deleted  = True
+            student.save(update_fields=["roll_number", "is_deleted", "updated_at"])
+            user.username   = f"{user.username[:100]}{suffix}"
+            user.is_deleted = True
+            user.save(update_fields=["username", "is_deleted", "updated_at"])
+            return Response({"detail": "Registration rejected."})
+
+        return Response({"detail": "Action must be 'approve' or 'reject'."},
+                        status=status.HTTP_400_BAD_REQUEST)

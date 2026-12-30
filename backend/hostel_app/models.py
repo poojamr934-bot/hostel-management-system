@@ -84,9 +84,10 @@ class Student(AuditMixin):
     """Extended profile for student users."""
 
     class Status(models.TextChoices):
-        ACTIVE = "active", "Active (In Hostel)"
-        ON_LEAVE = "on_leave", "On Approved Leave"
-        EXITED = "exited", "Exited / Graduated"
+         PENDING = "pending", "Pending Approval"
+         ACTIVE = "active", "Active (In Hostel)"
+         ON_LEAVE = "on_leave", "On Approved Leave"
+         EXITED = "exited", "Exited / Graduated"
 
     user = models.OneToOneField(
         User,
@@ -168,9 +169,15 @@ class LeaveRequest(AuditMixin):
         related_name="approved_leaves",
     )
     early_return_date = models.DateField(null=True, blank=True)
-    overstay_notified = models.BooleanField(default=False)
     early_return_requested = models.BooleanField(default=False)
     early_return_requested_at = models.DateTimeField(null=True, blank=True)
+
+    # New overstay fields — student reports this manually
+    overstay_reported = models.BooleanField(default=False)
+    overstay_extra_days = models.PositiveIntegerField(null=True, blank=True)
+    overstay_reason = models.TextField(blank=True)
+    overstay_reported_at = models.DateTimeField(null=True, blank=True)
+    overstay_new_return_date = models.DateField(null=True, blank=True)
 
     objects = ActiveManager()
     all_objects = models.Manager()

@@ -1,5 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
+from django.contrib.auth import password_validation
+from django.db import transaction
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from .models import (
     Announcement, LeaveRequest, MealAttendance,
@@ -11,26 +13,35 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Extends JWT payload with role, full name and student id."""
 
     def validate(self, attrs):
-        data = super().validate(attrs)
-        user = self.user
+            pending = User.objects.filter(
+               username=attrs.get(self.username_field),
+               is_active=False,
+               student_profile__status="pending",
+            ).first()
+            if pending and pending.check_password(attrs.get("password", "")):
+               raise serializers.ValidationError(
+                   "Your registration is awaiting warden approval."
+                )
+            data = super().validate(attrs)
+            user = self.user
 
-        if user.is_deleted or not user.is_active:
-            raise serializers.ValidationError(
-                "This account is inactive or has been exited."
+            if user.is_deleted or not user.is_active:
+               raise serializers.ValidationError(
+                  "This account is inactive or has been exited."
             )
 
-        data["role"]      = user.role
-        data["full_name"] = user.get_full_name()
-        data["username"]  = user.username
-        data["user_id"]   = user.id
+            data["role"]      = user.role
+            data["full_name"] = user.get_full_name()
+            data["username"]  = user.username
+            data["user_id"]   = user.id
 
-        if user.role == "student":
-            try:
-                data["student_id"] = user.student_profile.id
-            except Student.DoesNotExist:
-                data["student_id"] = None
+            if user.role == "student":
+                try:
+                     data["student_id"] = user.student_profile.id
+                except Student.DoesNotExist:
+                     data["student_id"] = None
 
-        return data
+            return data
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -147,13 +158,16 @@ class LeaveRequestSerializer(serializers.ModelSerializer):
     class Meta:
         model  = LeaveRequest
         fields = [
-             "id", "student", "student_name", "student_roll",
-              "reason", "destination", "start_date", "end_date",
-              "status", "warden_remarks", "approved_by",
-              "early_return_date", "overstay_notified",
-              "early_return_requested", "early_return_requested_at",
-              "duration_days", "created_at", "updated_at",
-        ]
+            "id", "student", "student_name", "student_roll",
+            "reason", "destination", "start_date", "end_date",
+            "status", "warden_remarks", "approved_by",
+            "early_return_date",
+            "early_return_requested", "early_return_requested_at",
+            "overstay_reported", "overstay_extra_days",
+            "overstay_reason", "overstay_reported_at",
+            "overstay_new_return_date",
+            "duration_days", "created_at", "updated_at",
+]
         read_only_fields = [
             "id", "status", "warden_remarks", "approved_by",
             "early_return_date", "overstay_notified",
@@ -264,3 +278,101 @@ class MealMenuSerializer(serializers.ModelSerializer):
         return MealMenu.objects.create(
             posted_by=self.context["request"].user,
             **validated_data)
+
+
+class WardenSerializer(serializers.ModelSerializer):
+    """Read serializer for warden users."""
+
+    class Meta:
+        model  = User
+        fields = [
+            "id", "username", "first_name", "last_name",
+            "email", "phone", "is_active", "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+
+class WardenCreateSerializer(serializers.ModelSerializer):
+    """Create a new warden account."""
+
+    password = serializers.CharField(
+        write_only=True,
+        style={"input_type": "password"}
+    )
+
+    class Meta:
+        model  = User
+        fields = [
+            "username", "password", "first_name",
+            "last_name", "email", "phone",
+        ]
+
+    def create(self, validated_data):
+        """Create warden user with hashed password."""
+        password = validated_data.pop("password")
+        user = User(**validated_data, role=User.Role.WARDEN, is_staff=True)
+        user.set_password(password)
+        user.save()
+        return user
+
+class OverstayReportSerializer(serializers.Serializer):
+    """Student reports they are overstaying with extra days and reason."""
+
+    extra_days = serializers.IntegerField(min_value=1, max_value=30)
+    reason     = serializers.CharField(max_length=500)
+
+    def validate_extra_days(self, value):
+        """Ensure extra days is a positive number."""
+        if value < 1:
+            raise serializers.ValidationError(
+                "Extra days must be at least 1."
+            )
+        return value
+
+
+class StudentSignupSerializer(serializers.Serializer):
+    """Public student registration. Account stays inactive until warden approves."""
+
+    username      = serializers.CharField(max_length=150)
+    password      = serializers.CharField(write_only=True, min_length=8)
+    first_name    = serializers.CharField(max_length=150)
+    last_name     = serializers.CharField(max_length=150)
+    email         = serializers.EmailField()
+    phone         = serializers.CharField(max_length=15, required=False, allow_blank=True)
+    roll_number   = serializers.CharField(max_length=30)
+    room_number   = serializers.CharField(max_length=10)
+    course        = serializers.CharField(max_length=100)
+    year_of_study = serializers.IntegerField(min_value=1, max_value=6)
+    parent_phone  = serializers.CharField(max_length=15, required=False, allow_blank=True)
+    address       = serializers.CharField(required=False, allow_blank=True)
+
+    def validate_username(self, value):
+        value = value.strip()
+        if User.all_objects.filter(username__iexact=value).exists():
+            raise serializers.ValidationError("This username is already taken.")
+        return value
+
+    def validate_roll_number(self, value):
+        value = value.strip()
+        if Student.all_objects.filter(roll_number__iexact=value).exists():
+            raise serializers.ValidationError(
+                "A student with this roll number is already registered."
+            )
+        return value
+
+    def validate_password(self, value):
+        password_validation.validate_password(value)
+        return value
+
+    def create(self, validated_data):
+        user_fields = ["username", "password", "first_name",
+                       "last_name", "email", "phone"]
+        user_data = {k: validated_data.pop(k) for k in user_fields if k in validated_data}
+        password = user_data.pop("password")
+        with transaction.atomic():
+            user = User(**user_data, role=User.Role.STUDENT, is_active=False)
+            user.set_password(password)
+            user.save()
+            return Student.objects.create(
+                user=user, status=Student.Status.PENDING, **validated_data
+            )

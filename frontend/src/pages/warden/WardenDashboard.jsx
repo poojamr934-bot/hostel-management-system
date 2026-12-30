@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { dashboardApi, mealApi } from '../../api/services'
+import { dashboardApi, mealApi , leaveApi} from '../../api/services'
 
 function StatCard({ label, value, color, icon }) {
   return (
@@ -109,6 +109,12 @@ export default function WardenDashboard() {
     refetchInterval: 60_000,
   })
 
+  const { data: overstays } = useQuery({
+  queryKey: ['overstays'],
+  queryFn:  () => leaveApi.overstayList().then((r) => r.data),
+  refetchInterval: 60_000,
+})
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -117,7 +123,7 @@ export default function WardenDashboard() {
     )
   }
 
-  const { students, meal_counts_today, leave_requests, date } = data || {}
+  const { students, meal_counts_today, leave_requests, date , pending_registrations} = data || {}
 
   return (
     <div className="p-6 space-y-6 max-w-6xl mx-auto">
@@ -206,6 +212,27 @@ export default function WardenDashboard() {
         </div>
       </div>
 
+
+
+       {/* New registration requests */}
+      {pending_registrations > 0 && (
+        <Link
+          to="/warden/registrations"
+          className="card flex items-center gap-4 border-blue-200 bg-blue-50 hover:shadow-md transition-shadow"
+        >
+          <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center text-2xl">
+            🆕
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-gray-900">{pending_registrations}</p>
+            <p className="text-sm text-blue-700 font-medium">
+              New registration requests, click to review
+            </p>
+          </div>
+        </Link>
+      )}
+       
+
       {/* Leave alerts */}
       <div>
         <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
@@ -248,6 +275,90 @@ export default function WardenDashboard() {
           </Link>
         </div>
       </div>
+       {/* Overstay Reports from Students */}
+{overstays?.length > 0 && (
+  <div>
+    <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
+      ⚠️ Student Overstay Reports
+      <span className="ml-2 bg-orange-100 text-orange-700 text-xs px-2 py-0.5 rounded-full font-normal">
+        {overstays.length} student{overstays.length > 1 ? 's' : ''}
+      </span>
+    </h2>
+    <div className="space-y-3">
+      {overstays.map((o) => (
+        <div
+          key={o.leave_id}
+          className="card border-orange-200 bg-orange-50 space-y-2"
+        >
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="font-semibold text-gray-900">
+                  {o.student_name}
+                </span>
+                <span className="text-xs font-mono text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
+                  {o.student_roll}
+                </span>
+                <span className="text-xs text-gray-500">
+                  Room {o.room_number}
+                </span>
+              </div>
+              <p className="text-sm text-gray-600">
+                📍 Was at: <strong>{o.destination}</strong>
+              </p>
+            </div>
+            <div className="text-right shrink-0 ml-4">
+              <p className="text-xs text-gray-500">Reported</p>
+              <p className="text-xs font-medium text-gray-700">
+                {o.reported_at}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-white rounded-lg p-3 text-center border border-orange-100">
+              <p className="text-xs text-gray-500">Original end date</p>
+              <p className="font-semibold text-gray-900 text-sm mt-1">
+                {o.original_end_date}
+              </p>
+            </div>
+            <div className="bg-orange-100 rounded-lg p-3 text-center border border-orange-200">
+              <p className="text-xs text-orange-700">Extra days</p>
+              <p className="font-bold text-orange-800 text-2xl mt-1">
+                +{o.extra_days}
+              </p>
+            </div>
+            <div className="bg-white rounded-lg p-3 text-center border border-orange-100">
+              <p className="text-xs text-gray-500">New return date</p>
+              <p className="font-semibold text-gray-900 text-sm mt-1">
+                {o.new_return_date}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-lg px-3 py-2 border border-orange-100">
+            <p className="text-xs text-gray-500 mb-1">Reason given by student</p>
+            <p className="text-sm text-gray-700">"{o.overstay_reason}"</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+)}
+
+{overstays?.length === 0 && (
+  <div>
+    <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
+      ⚠️ Student Overstay Reports
+    </h2>
+    <div className="card bg-green-50 border-green-200 text-center py-6">
+      <p className="text-green-700 font-medium">✅ No overstay reports</p>
+      <p className="text-green-600 text-sm mt-1">
+        All students are within their approved leave dates
+      </p>
+    </div>
+  </div>
+)}
 
       {/* Quick links */}
       <div>

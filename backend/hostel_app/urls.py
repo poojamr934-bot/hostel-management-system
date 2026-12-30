@@ -10,7 +10,12 @@ from .views import (
     MyProfileView, StudentDashboardView,
     StudentDetailView, StudentListCreateView,
     StudentEarlyReturnRequestView,
+    StudentOverstayReportView, OverstayListView,
     TodayMealStatusView, WardenDashboardView,
+    WardenListCreateView, WardenDetailView,
+    StudentSignupView,
+    PendingRegistrationListView,
+    RegistrationActionView,
 )
 
 urlpatterns = [
@@ -43,4 +48,16 @@ urlpatterns = [
     # Dashboards
     path("dashboard/warden/",  WardenDashboardView.as_view(), name="warden-dashboard"),
     path("dashboard/student/", StudentDashboardView.as_view(),name="student-dashboard"),
+
+    # Warden management
+    path("wardens/",         WardenListCreateView.as_view(), name="warden-list"),
+    path("wardens/<int:pk>/", WardenDetailView.as_view(),   name="warden-detail"),
+
+    # Overstay
+    path("leaves/<int:pk>/overstay/", StudentOverstayReportView.as_view(), name="leave-overstay"),
+    path("leaves/overstays/",         OverstayListView.as_view(),           name="overstay-list"),
+
+    path("auth/signup/",                   StudentSignupView.as_view(),           name="student-signup"),
+    path("registrations/",                 PendingRegistrationListView.as_view(), name="registration-list"),
+    path("registrations/<int:pk>/action/", RegistrationActionView.as_view(),      name="registration-action"),
 ]
